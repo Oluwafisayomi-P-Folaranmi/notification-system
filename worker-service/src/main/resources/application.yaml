@@ -1,0 +1,82 @@
+spring:
+  application:
+    name: worker-service
+  sql:
+    init:
+      # Apply classpath:schema.sql on every startup so existing Docker volumes pick up DDL added after first init.
+      mode: always
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:app}
+    password: ${RABBITMQ_PASSWORD:app}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 400
+        consumer-batch-enabled: true
+        concurrency: 1
+        max-concurrency: 1
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notifications}
+    username: ${SPRING_DATASOURCE_USERNAME:app}
+    password: ${SPRING_DATASOURCE_PASSWORD:app}
+    hikari:
+      maximum-pool-size: 64
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      worker_channel: ${WORKER_CHANNEL:EMAIL}
+      worker_queue: ${WORKER_QUEUE:email.main}
+
+logging:
+  level:
+    root: WARN
+
+notification:
+  worker:
+    channel: ${WORKER_CHANNEL:EMAIL}
+    queue: ${WORKER_QUEUE:email.main}
+    max-in-flight: ${WORKER_MAX_IN_FLIGHT:120}
+  delivery:
+    email-base-url: ${MOCK_EMAIL_BASE_URL:http://localhost:8101}
+    sms-base-url: ${MOCK_SMS_BASE_URL:http://localhost:8102}
+  retry:
+    max-attempts: ${MAX_RETRY_ATTEMPTS:5}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: false
+        slidingWindowSize: 50
+        minimumNumberOfCalls: 20
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 10
+    instances:
+      mockEmail:
+        baseConfig: default
+      mockSms:
+        baseConfig: default
